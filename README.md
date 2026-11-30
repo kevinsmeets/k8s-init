@@ -60,6 +60,8 @@ the container. The API server must be reachable from inside the container:
 such as KinD need access to a separately supplied Docker daemon; the image does
 not start one or mount the host socket.
 
+To create a local cluster with the image, follow [Run a KinD cluster from the toolbox](./KIND-TOOLBOX.md). It covers Docker socket access, the internal kubeconfig, and connecting kubectl, Helm and k9s without exposing the socket to them.
+
 The [image workflow](./.github/workflows/tools-image.yml) builds and tests the
 image on pull requests to `main` without publishing. On a push to `main`
 (including a merged Renovate update), it publishes the tested image to GHCR as
