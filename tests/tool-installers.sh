@@ -111,6 +111,8 @@ grep -q 'Unsupported Linux architecture: armv7' "$test_dir/output" || fail 'miss
 
 (
     unset TARGETARCH
+    # The installer calls this exported mock in a child Bash process.
+    # shellcheck disable=SC2329
     function uname {
         case "$1" in
             -s) echo Linux ;;
