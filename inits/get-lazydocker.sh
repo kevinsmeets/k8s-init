@@ -7,7 +7,7 @@ releases_url="https://github.com/jesseduffield/lazydocker/releases"
 version_args=(--version)
 
 function download_tool {
-    download_archive "$releases_url/download/v$tool_version/lazydocker_${tool_version}_Linux_x86_64.tar.gz" lazydocker
+    download_archive "$releases_url/download/v$tool_version/lazydocker_${tool_version}_Linux_${tool_arch/amd64/x86_64}.tar.gz" lazydocker
 }
 
 install_tool "$@"

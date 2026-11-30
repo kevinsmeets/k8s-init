@@ -7,7 +7,7 @@ releases_url="https://github.com/yannh/kubeconform/releases"
 version_args=(-v)
 
 function download_tool {
-    download_archive "$releases_url/download/v$tool_version/kubeconform-linux-amd64.tar.gz" kubeconform
+    download_archive "$releases_url/download/v$tool_version/kubeconform-linux-$tool_arch.tar.gz" kubeconform
 }
 
 install_tool "$@"

@@ -9,7 +9,7 @@ releases_url="https://github.com/kubeshop/testkube/releases"
 version_args=(--help)
 
 function download_tool {
-    download_archive "$releases_url/download/v$tool_version/testkube_${tool_version}_Linux_x86_64.tar.gz" kubectl-testkube
+    download_archive "$releases_url/download/v$tool_version/testkube_${tool_version}_Linux_${tool_arch/amd64/x86_64}.tar.gz" kubectl-testkube
 }
 
 install_tool "$@"

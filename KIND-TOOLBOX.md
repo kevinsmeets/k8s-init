@@ -19,7 +19,7 @@ The nodes are **sibling containers** on the host engine, not containers inside t
 
 ## 1. Prepare the host shell
 
-Run all blocks in the **same Bash terminal** on Linux or inside your WSL2 distribution, not in PowerShell. You need a local Linux/AMD64 Docker engine accessible through `/var/run/docker.sock`; `docker info` should work without `sudo`. With Docker Desktop, enable WSL integration for your distribution. No repository checkout is needed.
+Run all blocks in the **same Bash terminal** on Linux, inside WSL2, or on macOS with Docker Desktop running Linux containers. `docker info` should work without `sudo`. On Apple Silicon use a multi-platform release and let Docker select `linux/arm64`; remove any `DOCKER_DEFAULT_PLATFORM=linux/amd64` override. On WSL2, enable Docker Desktop integration for your distribution. No repository checkout is needed.
 
 ```bash
 image=ghcr.io/kevinsmeets/k8s-tools:latest
@@ -27,18 +27,21 @@ cluster="toolbox-$(date +%s)-$RANDOM"
 volume="$cluster-home"
 
 docker pull "$image"
+socket_mount=type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock
+socket_gid=$(docker run --rm --mount "$socket_mount" "$image" \
+  sh -ec 'test -S /var/run/docker.sock && stat -Lc %g /var/run/docker.sock')
 docker volume create "$volume"
 
 kindctl() {
   docker run --rm -i \
-    --group-add "$(stat -Lc %g /var/run/docker.sock)" \
-    --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+    --group-add "$socket_gid" \
+    --mount "$socket_mount" \
     --mount "type=volume,src=$volume,dst=/home/tools" \
     "$image" kind "$@"
 }
 ```
 
-The extra group lets the image's non-root user open the socket without changing host permissions. **Socket access grants control of the host Docker engine**: use a trusted image, and don't pass the socket to ordinary Kubernetes clients. The dedicated volume keeps KinD's kubeconfig between `--rm` invocations.
+The socket probe must return a numeric GID before you continue. It uses Linux `stat` **inside the image**, not macOS `stat`: what matters is the socket path and group as seen by Docker's Linux engine. If the mount fails, check your Docker context and Docker Desktop's socket-mount settings; if the engine exposes a different bind source, change only `src=` and repeat the probe. The extra group allows the image's non-root user to open the socket without changing host permissions. **Socket access grants control of the host Docker engine**: use a trusted image, and don't pass the socket to ordinary Kubernetes clients. The dedicated volume keeps KinD's kubeconfig between `--rm` invocations.
 
 ## 2. Create the cluster and export the *internal* kubeconfig
 

@@ -7,7 +7,7 @@ releases_url="https://github.com/fluxcd/flux2/releases"
 version_args=(--version)
 
 function download_tool {
-    download_archive "$releases_url/download/v$tool_version/flux_${tool_version}_linux_amd64.tar.gz" flux
+    download_archive "$releases_url/download/v$tool_version/flux_${tool_version}_linux_$tool_arch.tar.gz" flux
 }
 
 install_tool "$@"

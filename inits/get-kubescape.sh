@@ -7,7 +7,7 @@ releases_url="https://github.com/kubescape/kubescape/releases"
 version_args=(version)
 
 function download_tool {
-    download_archive "$releases_url/download/v$tool_version/kubescape_${tool_version}_linux_amd64.tar.gz" kubescape
+    download_archive "$releases_url/download/v$tool_version/kubescape_${tool_version}_linux_$tool_arch.tar.gz" kubescape
 }
 
 install_tool "$@"

@@ -16,45 +16,49 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    outputs:
-      inventory: ${{ steps.inventory.outputs.rows }}
+    name: Build and test linux/${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      LOCAL_IMAGE: k8s-tools:ci-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build the toolbox
         run: |
-          docker buildx build --platform linux/amd64 --load --tag k8s-tools:ci \
+          docker buildx build --platform "linux/$ARCH" --load --tag "$LOCAL_IMAGE" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - name: Smoke-test the final image offline
         run: |
-          docker run --rm -i --network none \
-            --mount "type=bind,src=$PWD/versions.env,dst=/tmp/versions.env,readonly" \
-            k8s-tools:ci bash -s < tests/tools-image.sh
-      - name: Record tool versions for the release
-        id: inventory
-        run: |
-          {
-            echo 'rows<<END_INVENTORY'
-            awk -F '[=[:space:]]+' '/^[A-Z][A-Z0-9_]*_VERSION=/ {
-              sub(/_VERSION$/, "", $1)
-              tool = tolower($1)
-              printf "| `%s` | `%s` |\n", (tool == "fluxcd" ? "flux" : tool), $2
-            }' versions.env
-            docker run --rm --network none k8s-tools:ci dpkg-query -W \
-              '-f=| `${binary:Package}` | `${Version}` |\n' bash docker-cli tmux
-            echo 'END_INVENTORY'
-          } >> "$GITHUB_OUTPUT"
-      - name: Save the tested image
+          docker run --rm -i --network none "$LOCAL_IMAGE" bash -s -- "$ARCH" < tests/tools-image.sh
+      - name: Exercise KinD against a native ARM64 node
+        if: matrix.arch == 'arm64'
+        run: bash tests/kind-image.sh "$LOCAL_IMAGE" "$ARCH"
+      - name: Save the tested image and its inventory
         if: github.event_name == 'push'
-        run: docker save k8s-tools:ci -o "$RUNNER_TEMP/k8s-tools.tar"
+        run: |
+          out="$RUNNER_TEMP/k8s-tools-$ARCH"
+          mkdir "$out"
+          docker run --rm --network none "$LOCAL_IMAGE" cat /usr/local/share/k8s-tools/versions.env > "$out/versions.env"
+          diff -u versions.env "$out/versions.env"
+          docker run --rm --network none "$LOCAL_IMAGE" dpkg-query -W bash docker-cli tmux > "$out/packages.tsv"
+          docker save "$LOCAL_IMAGE" -o "$out/k8s-tools-$ARCH.tar"
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
-          name: k8s-tools
-          path: ${{ runner.temp }}/k8s-tools.tar
+          name: k8s-tools-${{ matrix.arch }}
+          path: ${{ runner.temp }}/k8s-tools-${{ matrix.arch }}/
+          overwrite: true
           if-no-files-found: error
           compression-level: 1
           retention-days: 1
@@ -65,33 +69,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.push.outputs.image }}
+      inventory: ${{ steps.push.outputs.inventory }}
     permissions:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: k8s-tools
-          path: ${{ runner.temp }}
+          pattern: k8s-tools-*
+          path: ${{ runner.temp }}/toolboxes
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish the tested image to GHCR
+      - name: Verify and publish the tested multi-platform index
         id: push
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/k8s-tools"
-          docker load -i "$RUNNER_TEMP/k8s-tools.tar"
-          docker tag k8s-tools:ci "$image:sha-$GITHUB_SHA"
-          docker tag k8s-tools:ci "$image:latest"
-          docker push "$image:sha-$GITHUB_SHA"
-          docker push "$image:latest"
-          digest=$(docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
-          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
+        run: bash image/publish.sh "$RUNNER_TEMP/toolboxes" "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/k8s-tools"
 
   release:
-    needs: [build, publish]
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -120,7 +120,7 @@ jobs:
             ## What changed
             ${{ fromJSON(steps.merge.outputs.pr).title }} ([PR #${{ fromJSON(steps.merge.outputs.pr).number }}](${{ fromJSON(steps.merge.outputs.pr).html_url }}) · [Files changed](${{ fromJSON(steps.merge.outputs.pr).html_url }}/files))
 
-            ## Pull this image (`linux/amd64`)
+            ## Pull this image (`linux/amd64` and `linux/arm64`)
             ```sh
             docker pull ${{ needs.publish.outputs.image }}
             ```
@@ -129,4 +129,4 @@ jobs:
             ## Included tool versions
             | Tool | Version |
             | --- | --- |
-            ${{ needs.build.outputs.inventory }}
+            ${{ needs.publish.outputs.inventory }}
