@@ -7,7 +7,7 @@ releases_url="https://github.com/jqlang/jq/releases"
 version_args=(--version)
 
 function download_tool {
-    curl -fL "$releases_url/download/jq-$tool_version/jq-linux-amd64" -o "$work_dir/jq"
+    curl -fL "$releases_url/download/jq-$tool_version/jq-linux-$tool_arch" -o "$work_dir/jq"
 }
 
 install_tool "$@"

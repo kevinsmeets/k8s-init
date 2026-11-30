@@ -2,7 +2,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 
 FROM base AS builder
 ARG TARGETARCH
-RUN test "$TARGETARCH" = amd64 || { echo "Only linux/amd64 release binaries are supported" >&2; exit 1; }
+RUN case "$TARGETARCH" in amd64|arm64) ;; *) echo "Unsupported Linux target: $TARGETARCH" >&2; exit 1 ;; esac
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl sudo \
     && rm -rf /var/lib/apt/lists/*
 
@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 --shell /bin/bash tools
 COPY --from=builder /usr/local/bin/ /usr/local/bin/
+COPY --from=builder /build/versions.env /usr/local/share/k8s-tools/versions.env
 
 USER tools
 WORKDIR /home/tools

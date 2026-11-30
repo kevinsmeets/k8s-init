@@ -38,12 +38,16 @@ This single command:
 To work with an existing cluster without installing tools on the host, use
 `ghcr.io/kevinsmeets/k8s-tools`. The image contains all 20 CLIs pinned in
 [`versions.env`](./versions.env), plus Bash, tmux and the Docker client. It runs
-as a non-root user (UID 1000) and does not create a cluster. Only `linux/amd64`
-is supported because the installers currently download AMD64 binaries.
+as a non-root user (UID 1000) and does not create a cluster. Multi-platform
+releases support `linux/amd64` and `linux/arm64` under the same tag. Docker
+Desktop on Apple Silicon selects the Linux ARM64 image automatically; don't
+force `--platform linux/amd64` or set `DOCKER_DEFAULT_PLATFORM=linux/amd64`.
+Older AMD64-only release digests remain AMD64-only.
 
 ```bash
 image=ghcr.io/kevinsmeets/k8s-tools:latest
 docker pull "$image"
+docker run --rm "$image" dpkg --print-architecture   # arm64 on Apple Silicon
 docker run --rm "$image" kubectl version --client
 docker run --rm -it "$image"    # interactive Bash
 
@@ -62,27 +66,27 @@ not start one or mount the host socket.
 
 To create a local cluster with the image, follow [Run a KinD cluster from the toolbox](./KIND-TOOLBOX.md). It covers Docker socket access, the internal kubeconfig, and connecting kubectl, Helm and k9s without exposing the socket to them.
 
-The [image workflow](./.github/workflows/tools-image.yml) builds and tests the
-image on pull requests to `main` without publishing. On a push to `main`
-(including a merged Renovate update), it publishes the tested image to GHCR as
-`latest` and `sha-<full-commit>`. Use the SHA tag or image digest when you need a
+The [image workflow](./.github/workflows/tools-image.yml) builds and tests each
+architecture on a native Linux runner. PRs to `main` never publish. On a push to
+`main` (including a merged Renovate update), it combines both tested images into
+one GHCR index tagged `latest` and `sha-<full-commit>`. Use the SHA tag or index digest when you need a
 specific build. For anonymous pulls, the package owner must make the GHCR
 package public after the first publish.
 
 After a PR merges to `main` and its image is successfully published, the same
 workflow publishes a [GitHub Release](https://github.com/kevinsmeets/k8s-init/releases)
 tagged `sha-<full-commit>`. Each release links to the merged PR and its diff,
-gives a `docker pull` command pinned to the published digest, and lists the CLI
+gives a `docker pull` command pinned to the multi-platform index digest, and lists the CLI
 versions from that commit plus the Bash, Docker CLI and tmux package versions
-from the tested image. Direct pushes still publish images but do not get PR releases.
+from both tested images (with architecture labels when they differ). Direct
+pushes still publish images but do not get PR releases.
 
 To reproduce the image check locally from the repository root:
 
 ```bash
-docker buildx build --platform linux/amd64 --load -t k8s-tools:local .
-docker run --rm -i --network none \
-  --mount "type=bind,src=$PWD/versions.env,dst=/tmp/versions.env,readonly" \
-  k8s-tools:local bash -s < tests/tools-image.sh
+arch=arm64  # use amd64 on an Intel/AMD machine
+docker buildx build --platform "linux/$arch" --load -t k8s-tools:local .
+docker run --rm -i --network none k8s-tools:local bash -s -- "$arch" < tests/tools-image.sh
 ```
 
 If your network uses a private HTTPS proxy CA, add
@@ -140,6 +144,11 @@ All tool versions are centralized in [`versions.env`](./versions.env):
 - `--help` (`-h`) — Display usage without downloading
 
 All scripts run as your normal user and invoke `sudo` only when necessary. The default install directory is `/usr/local/bin`; use `INSTALL_DIR` environment variable to install elsewhere.
+
+The versioned CLI installers detect Linux `x86_64` or `aarch64` for standalone
+installs. KinD, kubectl, Helm and Cilium also verify their upstream per-asset
+SHA-256 checksums before installation. On macOS, use the toolbox image; the
+installers download Linux binaries.
 
 ## Dependency Management with Renovate
 

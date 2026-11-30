@@ -7,7 +7,7 @@ releases_url="https://github.com/kubernetes/kubernetes/releases"
 version_args=(version --client)
 
 function download_tool {
-    curl -fL "https://dl.k8s.io/release/v$tool_version/bin/linux/amd64/kubectl" -o "$work_dir/kubectl"
+    download_file "https://dl.k8s.io/release/v$tool_version/bin/linux/$tool_arch/kubectl" "$work_dir/kubectl" .sha256
 }
 
 install_tool "$@"
