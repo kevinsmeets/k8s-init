@@ -75,11 +75,20 @@ package public after the first publish.
 
 After a PR merges to `main` and its image is successfully published, the same
 workflow publishes a [GitHub Release](https://github.com/kevinsmeets/k8s-init/releases)
-tagged `sha-<full-commit>`. Each release links to the merged PR and its diff,
+with a matching Git and GHCR version tag, starting at `v0.1.0` (for example,
+`docker pull ghcr.io/kevinsmeets/k8s-tools:v0.1.0`). Each release links to the merged PR and its diff,
 gives a `docker pull` command pinned to the multi-platform index digest, and lists the CLI
 versions from that commit plus the Bash, Docker CLI and tmux package versions
 from both tested images (with architecture labels when they differ). Direct
-pushes still publish images but do not get PR releases.
+pushes still publish `latest` and `sha-<full-commit>` images but do not get a
+numbered release. Existing SHA-tagged releases remain available.
+
+After `v0.1.0`, each merged PR bumps the patch version by default (`v0.1.1`).
+For a larger bump, create the `release:minor` and `release:major` labels in
+GitHub and apply the appropriate one to the PR **before merging**. From
+`v0.1.1`, those labels produce `v0.2.0` or `v1.0.0`, respectively. Major wins
+if both labels are present. Rerunning a completed release does not allocate
+another version or move its versioned image tag.
 
 To reproduce the image check locally from the repository root:
 

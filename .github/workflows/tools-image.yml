@@ -95,6 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
       pull-requests: read
     steps:
       - name: Find the PR merged at the published commit
@@ -106,25 +107,78 @@ jobs:
           pr=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
             jq -cs 'add | map(select(.merged_at and .base.ref == "main" and
               .base.repo.full_name == env.GITHUB_REPOSITORY and .merge_commit_sha == env.GITHUB_SHA))
-              | first // empty | {number, title, html_url}')
+              | first // empty | {number, title, html_url, bump: ([.labels[].name] |
+                if index("release:major") then "major" elif index("release:minor") then "minor" else "patch" end)}')
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
           if [[ -z "$pr" ]]; then echo "No merged PR for this commit; skipping release."; fi
-      - name: Publish GitHub Release
+      - uses: actions/checkout@v7
         if: steps.merge.outputs.pr != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reserve the release version
+        if: steps.merge.outputs.pr != ''
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ fromJSON(steps.merge.outputs.pr).bump }}
+        run: |
+          version=$(bash image/release-version.sh "$GITHUB_SHA" "$BUMP")
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            # The variables in the query are expanded by GraphQL, not Bash.
+            # shellcheck disable=SC2016
+            published=$(gh api graphql -f owner="$GITHUB_REPOSITORY_OWNER" \
+              -f repo="${GITHUB_REPOSITORY#*/}" -f tag="$version" \
+              -f query='query($owner:String!, $repo:String!, $tag:String!) {
+                repository(owner:$owner, name:$repo) { release(tagName:$tag) { isDraft } }
+              }' --jq '.data.repository.release.isDraft == false')
+            if [[ "$published" == true ]]; then
+              echo "Release $version already exists; leaving its image and notes unchanged."
+              exit 0
+            fi
+          else
+            # Reserve before tagging GHCR so a partial run cannot give this version to another commit.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$version" -f sha="$GITHUB_SHA" --silent
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the verified multi-platform image
+        id: versioned_image
+        if: steps.version.outputs.publish == 'true'
+        env:
+          INDEX: ${{ needs.publish.outputs.image }}
+          VERSION: ${{ steps.version.outputs.tag }}
+        run: |
+          tag="${INDEX%@*}:$VERSION"
+          docker buildx imagetools create -t "$tag" "$INDEX"
+          actual=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
+          [[ "$actual" == "${INDEX#*@}" ]] || { echo "$tag points at $actual instead of $INDEX" >&2; exit 1; }
+          echo "ref=$tag" >> "$GITHUB_OUTPUT"
+      - name: Publish GitHub Release
+        if: steps.version.outputs.publish == 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          tag_name: sha-${{ github.sha }}
+          tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: 'k8s-tools: ${{ fromJSON(steps.merge.outputs.pr).title }} (#${{ fromJSON(steps.merge.outputs.pr).number }})'
+          name: 'k8s-tools ${{ steps.version.outputs.tag }}: ${{ fromJSON(steps.merge.outputs.pr).title }} (#${{ fromJSON(steps.merge.outputs.pr).number }})'
           body: |
             ## What changed
             ${{ fromJSON(steps.merge.outputs.pr).title }} ([PR #${{ fromJSON(steps.merge.outputs.pr).number }}](${{ fromJSON(steps.merge.outputs.pr).html_url }}) · [Files changed](${{ fromJSON(steps.merge.outputs.pr).html_url }}/files))
 
             ## Pull this image (`linux/amd64` and `linux/arm64`)
             ```sh
+            docker pull ${{ steps.versioned_image.outputs.ref }}
+            # Or pin the exact index digest:
             docker pull ${{ needs.publish.outputs.image }}
             ```
-            The GHCR image tag and Git tag are both `sha-${{ github.sha }}`.
+            The GHCR image and Git release share the tag `${{ steps.version.outputs.tag }}`. The commit-specific image tag is `sha-${{ github.sha }}`.
 
             ## Included tool versions
             | Tool | Version |

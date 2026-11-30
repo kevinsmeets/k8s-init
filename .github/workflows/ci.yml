@@ -21,6 +21,8 @@ jobs:
         uses: ludeeus/action-shellcheck@master
       - name: Test installer behavior offline
         run: bash tests/tool-installers.sh
+      - name: Test release version selection
+        run: bash tests/release-version.sh
   install_and_test:
     name: Install & Test
     runs-on: ubuntu-latest
