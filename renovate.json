@@ -11,12 +11,21 @@
       ],
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^inits/get-headlamp\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=helm depName=(?<depName>[^\\s]+) registryUrl=(?<registryUrl>[^\\s]+)\\s+headlamp_chart_version=(?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "helm",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
     {
       "description": "Do not auto-merge - manual review recommended",
-      "matchDatasources": ["github-releases"],
+      "matchDatasources": ["github-releases", "helm"],
       "automerge": false
     },
     {

@@ -1,0 +1,33 @@
+# Keep the service private; use a localhost port-forward for this development UI.
+service:
+  type: ClusterIP
+  port: 80
+
+# Users authenticate with their own token. The pod does not need cluster-admin.
+clusterRoleBinding:
+  create: false
+
+config:
+  unsafeUseServiceAccountToken: false
+
+# A separate development login, managed and removed with the Helm release.
+extraManifests:
+  - |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: headlamp-admin
+      namespace: {{ .Release.Namespace }}
+  - |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: headlamp-admin
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: cluster-admin
+    subjects:
+      - kind: ServiceAccount
+        name: headlamp-admin
+        namespace: {{ .Release.Namespace }}

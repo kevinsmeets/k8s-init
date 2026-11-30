@@ -21,6 +21,8 @@ jobs:
         uses: ludeeus/action-shellcheck@master
       - name: Test installer behavior offline
         run: bash tests/tool-installers.sh
+      - name: Test Headlamp installer behavior offline
+        run: bash tests/headlamp.sh
       - name: Test release version selection
         run: bash tests/release-version.sh
   install_and_test:
@@ -36,6 +38,19 @@ jobs:
         run: docker --version
       - name: Install tools and create k8s cluster
         run: ${PWD}/get-k8s.sh
+      - name: Verify Headlamp deployment and repeat installation
+        run: |
+          ./inits/get-headlamp.sh
+          kubectl -n headlamp rollout status deployment/headlamp --timeout=3m
+          test "$(kubectl -n headlamp get svc headlamp -o jsonpath='{.spec.type}:{.spec.ports[0].port}')" = ClusterIP:80
+          test "$(kubectl auth can-i '*' '*' --all-namespaces --as=system:serviceaccount:headlamp:headlamp-admin)" = yes
+          if kubectl auth can-i list secrets --all-namespaces --as=system:serviceaccount:headlamp:headlamp; then
+            echo 'Headlamp pod should not have cluster-admin permissions' >&2
+            exit 1
+          fi
+          kubectl -n headlamp create token headlamp-admin --duration=10m > /dev/null
+          kubectl get --raw /api/v1/namespaces/headlamp/services/http:headlamp:80/proxy/ > /tmp/headlamp.html
+          grep -qi '<title>Headlamp</title>' /tmp/headlamp.html
       - name: See 'kind --version'
         run: kind --version
       - name: See 'kind get clusters'
