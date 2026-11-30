@@ -69,6 +69,13 @@ image on pull requests to `main` without publishing. On a push to `main`
 specific build. For anonymous pulls, the package owner must make the GHCR
 package public after the first publish.
 
+After a PR merges to `main` and its image is successfully published, the same
+workflow publishes a [GitHub Release](https://github.com/kevinsmeets/k8s-init/releases)
+tagged `sha-<full-commit>`. Each release links to the merged PR and its diff,
+gives a `docker pull` command pinned to the published digest, and lists the CLI
+versions from that commit plus the Bash, Docker CLI and tmux package versions
+from the tested image. Direct pushes still publish images but do not get PR releases.
+
 To reproduce the image check locally from the repository root:
 
 ```bash

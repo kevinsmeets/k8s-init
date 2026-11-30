@@ -11,11 +11,14 @@ permissions:
 
 concurrency:
   group: tools-image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      inventory: ${{ steps.inventory.outputs.rows }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,6 +33,20 @@ jobs:
           docker run --rm -i --network none \
             --mount "type=bind,src=$PWD/versions.env,dst=/tmp/versions.env,readonly" \
             k8s-tools:ci bash -s < tests/tools-image.sh
+      - name: Record tool versions for the release
+        id: inventory
+        run: |
+          {
+            echo 'rows<<END_INVENTORY'
+            awk -F '[=[:space:]]+' '/^[A-Z][A-Z0-9_]*_VERSION=/ {
+              sub(/_VERSION$/, "", $1)
+              tool = tolower($1)
+              printf "| `%s` | `%s` |\n", (tool == "fluxcd" ? "flux" : tool), $2
+            }' versions.env
+            docker run --rm --network none k8s-tools:ci dpkg-query -W \
+              '-f=| `${binary:Package}` | `${Version}` |\n' bash docker-cli tmux
+            echo 'END_INVENTORY'
+          } >> "$GITHUB_OUTPUT"
       - name: Save the tested image
         if: github.event_name == 'push'
         run: docker save k8s-tools:ci -o "$RUNNER_TEMP/k8s-tools.tar"
@@ -46,6 +63,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.push.outputs.image }}
     permissions:
       contents: read
       packages: write
@@ -60,6 +79,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the tested image to GHCR
+        id: push
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/k8s-tools"
           docker load -i "$RUNNER_TEMP/k8s-tools.tar"
@@ -67,3 +87,46 @@ jobs:
           docker tag k8s-tools:ci "$image:latest"
           docker push "$image:sha-$GITHUB_SHA"
           docker push "$image:latest"
+          digest=$(docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Find the PR merged at the published commit
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          pr=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -cs 'add | map(select(.merged_at and .base.ref == "main" and
+              .base.repo.full_name == env.GITHUB_REPOSITORY and .merge_commit_sha == env.GITHUB_SHA))
+              | first // empty | {number, title, html_url}')
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [[ -z "$pr" ]]; then echo "No merged PR for this commit; skipping release."; fi
+      - name: Publish GitHub Release
+        if: steps.merge.outputs.pr != ''
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: sha-${{ github.sha }}
+          target_commitish: ${{ github.sha }}
+          name: 'k8s-tools: ${{ fromJSON(steps.merge.outputs.pr).title }} (#${{ fromJSON(steps.merge.outputs.pr).number }})'
+          body: |
+            ## What changed
+            ${{ fromJSON(steps.merge.outputs.pr).title }} ([PR #${{ fromJSON(steps.merge.outputs.pr).number }}](${{ fromJSON(steps.merge.outputs.pr).html_url }}) · [Files changed](${{ fromJSON(steps.merge.outputs.pr).html_url }}/files))
+
+            ## Pull this image (`linux/amd64`)
+            ```sh
+            docker pull ${{ needs.publish.outputs.image }}
+            ```
+            The GHCR image tag and Git tag are both `sha-${{ github.sha }}`.
+
+            ## Included tool versions
+            | Tool | Version |
+            | --- | --- |
+            ${{ needs.build.outputs.inventory }}
