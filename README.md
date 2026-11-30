@@ -31,7 +31,7 @@ This single command:
 1. Verifies Docker is installed
 2. Installs all 20 tools (see `versions.env` for tool list)
 3. Creates a local KinD cluster named `k8s`
-4. Installs cluster components (Flux CD, metrics server, Kubernetes Dashboard, etc.)
+4. Installs cluster components (Flux CD, metrics server, Headlamp, etc.)
 
 ### Use the toolbox image instead
 
@@ -166,7 +166,7 @@ This repository uses [Renovate](https://docs.renovatebot.com/) to automatically 
 ### How It Works
 
 1. **Version Centralization** — All tool versions are defined in [`versions.env`](./versions.env)
-2. **Automated Detection** — Renovate scans for new releases from GitHub every Monday
+2. **Automated Detection** — Renovate scans GitHub tool releases and the Headlamp Helm repository every Monday
 3. **Pull Requests** — Updates are grouped by tool category (Kubernetes, Infrastructure)
 4. **CI Validation** — All PRs run through automated tests before merging
 5. **Easy Updates** — Simply merge Renovate PRs to keep tools current
@@ -176,6 +176,10 @@ This repository uses [Renovate](https://docs.renovatebot.com/) to automatically 
 - **[renovate.json](./renovate.json)** — Renovate configuration file
 - **[versions.env](./versions.env)** — Centralized version management
 
+The Headlamp Helm chart is pinned separately in [`inits/get-headlamp.sh`](./inits/get-headlamp.sh)
+and tracked by Renovate's Helm datasource. It is a cluster component and is not
+installed in the CLI toolbox image.
+
 See [Renovate documentation](https://docs.renovatebot.com/) for advanced configuration options.
 
 ## Continuous Integration
@@ -184,12 +188,14 @@ This repository runs automated tests on every commit:
 
 ```bash
 bash tests/tool-installers.sh
+bash tests/headlamp.sh
 ```
 
 ### CI Checks
 
 - **ShellCheck** — Validates shell script syntax and best practices
 - **Tool Installer Tests** — Exercise the shared-library installers with mocked downloads and real extraction
+- **Headlamp Installer Tests** — Check reruns, access instructions, port forwarding, and failure handling offline
 - **Integration Tests** — Validate the host setup against a live KinD cluster
 - **Toolbox Image Test** — Builds with real downloads, then checks the final image offline, including its non-root user, CLI availability, Testkube alias and pinned kubectl, Helm and k9s versions
 
@@ -223,8 +229,62 @@ Most installers use `inits/lib/tool-installer.sh`, which provides:
 # Install Docker, create cluster, and deploy all tools
 ./get-k8s.sh
 
-# Access Kubernetes Dashboard
-kubectl port-forward -n kubernetes-dashboard svc/kubernetes-dashboard 8443:443
+# Access Headlamp at http://localhost:8080
+kubectl -n headlamp port-forward --address 127.0.0.1 svc/headlamp 8080:80
+```
+
+### Headlamp Kubernetes UI
+
+[Headlamp](https://headlamp.dev/) replaces the
+[deprecated Kubernetes Dashboard](https://kubernetes.io/docs/tasks/access-application-cluster/web-ui-dashboard/).
+The bootstrap installs the pinned official Helm chart as release `headlamp` in
+namespace `headlamp`, waits for readiness, and prints a login token. To install
+or update it independently (requires Helm, kubectl, and a cluster-admin context):
+
+```bash
+./inits/get-headlamp.sh
+
+# Install/update and start a foreground port-forward (Ctrl-C to stop)
+./inits/get-headlamp.sh --port-forward
+```
+
+Open <http://localhost:8080> while the port-forward is running and paste the token.
+To generate another token:
+
+```bash
+kubectl -n headlamp create token headlamp-admin --duration=12h
+```
+
+The `headlamp-admin` login has full cluster-admin permissions for local development;
+use a service account with narrower RBAC permissions for shared clusters. Tokens
+request a 12-hour lifetime; the API server controls their expiration. The Headlamp
+pod uses a separate service account without a cluster-admin binding, and users
+must log in with their own token. The service is ClusterIP and port forwarding
+binds to localhost. Re-running the installer reconciles the release and its login
+RBAC using [`inits/headlamp-values.yaml`](./inits/headlamp-values.yaml).
+
+If KinD reports `ImagePullBackOff` with `x509: certificate signed by unknown authority`
+behind an HTTPS proxy, configure the nodes to trust your proxy CA. Alternatively,
+pull the chart's image from `ghcr.io/headlamp-k8s/headlamp` with Docker on the host,
+then run `kind load docker-image <image>:<tag> --name k8s` and rerun the installer.
+
+For a cluster created with an older checkout, install Headlamp first and verify
+you can log in. The installer leaves the existing Dashboard resources in place.
+To remove the old installation, check that the `admin-user` binding belongs to
+the old `kubernetes-dashboard:admin-user` service account, then delete it and the
+Dashboard namespace:
+
+```bash
+kubectl get clusterrolebinding admin-user -o yaml
+# After verifying the binding's subject:
+kubectl delete clusterrolebinding admin-user
+kubectl delete namespace kubernetes-dashboard
+```
+
+To uninstall Headlamp, including its login service account and cluster role binding:
+
+```bash
+helm uninstall headlamp --namespace headlamp
 ```
 
 ### Update a Single Tool
