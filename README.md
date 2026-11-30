@@ -10,8 +10,8 @@ A comprehensive bundle of Kubernetes CLI tools and automation scripts for bootst
 
 - **Installing 20+ essential tools** — KinD, kubectl, Helm, Flux CD, Cilium, k9s, and more
 - **Creating a local Kubernetes cluster** — Using KinD for lightweight, containerized Kubernetes testing
-- **Automating dependency updates** — Using [Renovate](https://www.whitesourcesoftware.com/free-developer-tools/renovate/) to keep tool versions current
-- **Ensuring code quality** — With continuous integration checks (ShellCheck, tool validation)
+- **Automating dependency updates** — Using [Renovate](https://github.com/renovatebot/renovate) to keep tool versions current
+- **Ensuring code quality** — With continuous integration checks ([ShellCheck](https://github.com/koalaman/shellcheck), tool validation)
 
 ## Quick Start
 
@@ -39,8 +39,8 @@ To work with an existing cluster without installing tools on the host, use
 `ghcr.io/kevinsmeets/k8s-tools`. The image contains all 20 CLIs pinned in
 [`versions.env`](./versions.env), plus Bash, tmux and the Docker client. It runs
 as a non-root user (UID 1000) and does not create a cluster. Multi-platform
-releases support `linux/amd64` and `linux/arm64` under the same tag. Docker
-Desktop on Apple Silicon selects the Linux ARM64 image automatically; don't
+releases support `linux/amd64` and `linux/arm64` under the same tag.
+[Docker Desktop](https://docs.docker.com/desktop/) on Apple Silicon selects the Linux ARM64 image automatically; don't
 force `--platform linux/amd64` or set `DOCKER_DEFAULT_PLATFORM=linux/amd64`.
 Older AMD64-only release digests remain AMD64-only.
 
@@ -126,25 +126,25 @@ All tool versions are centralized in [`versions.env`](./versions.env):
 
 | Tool | Purpose |
 |------|---------|
-| **kind** | Kubernetes in Docker cluster creation |
-| **kubectl** | Kubernetes command-line tool |
-| **helm** | Kubernetes package manager |
-| **flux** | GitOps for Kubernetes |
-| **cilium** | Kubernetes networking and security |
-| **k9s** | Terminal UI for Kubernetes |
-| **kustomize** | Kubernetes configuration management |
-| **kubectx/kubens** | Switch contexts and namespaces |
-| **kube-no-trouble** | Deprecation checker |
-| **kubescape** | Kubernetes security scanner |
-| **kubetail** | Tail logs from multiple pods |
-| **dive** | Docker image explorer |
-| **lazydocker** | Docker terminal UI |
-| **ctop** | Container metrics |
-| **ktop** | Kubernetes top (node metrics) |
-| **kubeconform** | Kubernetes manifest validator |
-| **helm, kubectl, flux** | Shell completion and aliases |
-| **jq, yq** | JSON/YAML processors |
-| **testkube** | Kubernetes testing framework |
+| **[kind](https://github.com/kubernetes-sigs/kind)** | Kubernetes in Docker cluster creation |
+| **[kubectl / Kubernetes](https://github.com/kubernetes/kubernetes)** | Kubernetes command-line tool and cluster platform |
+| **[Helm](https://github.com/helm/helm)** | Kubernetes package manager |
+| **[Flux CD](https://github.com/fluxcd/flux2)** | GitOps for Kubernetes |
+| **[Cilium CLI](https://github.com/cilium/cilium-cli)** / **[Cilium](https://github.com/cilium/cilium)** | CLI for Kubernetes networking and security |
+| **[k9s](https://github.com/derailed/k9s)** | Terminal UI for Kubernetes |
+| **[Kustomize](https://github.com/kubernetes-sigs/kustomize)** | Kubernetes configuration management |
+| **[kubectx / kubens](https://github.com/ahmetb/kubectx)** | Switch contexts and namespaces |
+| **[kube-no-trouble](https://github.com/doitintl/kube-no-trouble)** | Deprecation checker |
+| **[Kubescape](https://github.com/kubescape/kubescape)** | Kubernetes security scanner |
+| **[kubetail](https://github.com/johanhaleby/kubetail)** | Tail logs from multiple pods |
+| **[dive](https://github.com/wagoodman/dive)** | Docker image explorer |
+| **[lazydocker](https://github.com/jesseduffield/lazydocker)** | Docker terminal UI |
+| **[ctop](https://github.com/bcicen/ctop)** | Container metrics |
+| **[ktop](https://github.com/vladimirvivien/ktop)** | Kubernetes top (node metrics) |
+| **[kubeconform](https://github.com/yannh/kubeconform)** | Kubernetes manifest validator |
+| **[jq](https://github.com/jqlang/jq)** | JSON processor |
+| **[yq](https://github.com/mikefarah/yq)** | YAML processor |
+| **[Testkube](https://github.com/kubeshop/testkube)** | Kubernetes testing framework |
 
 ### Installation Options
 
@@ -158,6 +158,47 @@ The versioned CLI installers detect Linux `x86_64` or `aarch64` for standalone
 installs. KinD, kubectl, Helm and Cilium also verify their upstream per-asset
 SHA-256 checksums before installation. On macOS, use the toolbox image; the
 installers download Linux binaries.
+
+### Cluster Components
+
+The full bootstrap also deploys these projects into the cluster:
+
+| Project | Purpose |
+|---------|---------|
+| **[Flux CD](https://github.com/fluxcd/flux2)** | GitOps controllers |
+| **[Headlamp](https://github.com/kubernetes-sigs/headlamp)** | Kubernetes web UI |
+| **[Metrics Server](https://github.com/kubernetes-sigs/metrics-server)** | Resource metrics for nodes and pods |
+| **[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics)** | Metrics about Kubernetes object state |
+| **[Prometheus Node Exporter](https://github.com/prometheus/node_exporter)** | Node metrics, deployed with manifests from [bibinwilson/kubernetes-node-exporter](https://github.com/bibinwilson/kubernetes-node-exporter) |
+
+### Supporting Projects and Automation
+
+The setup scripts, toolbox image, tests, and release workflows also use these projects:
+
+| Project | Purpose |
+|---------|---------|
+| **[Docker Engine](https://github.com/moby/moby)** and **[Docker CLI](https://github.com/docker/cli)** | Run containers and KinD nodes |
+| **[Docker Buildx](https://github.com/docker/buildx)** and **[BuildKit](https://github.com/moby/buildkit)** | Build and publish multi-platform toolbox images |
+| **[Debian](https://www.debian.org/)** and **[Ubuntu](https://ubuntu.com/)** | Toolbox base image and host/CI environments |
+| **[GNU Bash](https://www.gnu.org/software/bash/)** and **[bash-completion](https://github.com/scop/bash-completion)** | Shell scripting, interactive use, and tool completion; the host Docker completion script comes from [Docker CE](https://github.com/docker/docker-ce) |
+| **[tmux](https://github.com/tmux/tmux)** | Terminal multiplexer included in the toolbox |
+| **[curl](https://curl.se/)** and **[GNU Wget](https://www.gnu.org/software/wget/)** | Download tools and Kubernetes manifests |
+| **[Git](https://git-scm.com/)** and **[GitHub CLI](https://github.com/cli/cli)** | Version control, release version selection, and GitHub API access |
+| **[Renovate](https://github.com/renovatebot/renovate)** | Automated dependency updates |
+| **[ShellCheck](https://github.com/koalaman/shellcheck)** | Shell script analysis |
+| **[GNU Coreutils](https://www.gnu.org/software/coreutils/)**, **[Findutils](https://www.gnu.org/software/findutils/)**, and **[Diffutils](https://www.gnu.org/software/diffutils/)** | File handling, checksums, file searches, and comparisons |
+| **[GNU Grep](https://www.gnu.org/software/grep/)**, **[sed](https://www.gnu.org/software/sed/)**, and **[awk](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/awk.html)** | Text processing with standard command-line utilities |
+| **[GNU tar](https://www.gnu.org/software/tar/)** and **[gzip](https://www.gnu.org/software/gzip/)** | Archive creation, compression, and extraction |
+| **[APT](https://salsa.debian.org/apt-team/apt)**, **[dpkg](https://www.dpkg.org/)**, and **[ca-certificates](https://salsa.debian.org/debian/ca-certificates)** | System packages and trusted CA certificates |
+| **[sudo](https://www.sudo.ws/)** and **[shadow-utils](https://github.com/shadow-maint/shadow)** | Privileged installation and container user setup |
+
+Our [GitHub Actions](https://docs.github.com/en/actions) workflows use these open-source actions:
+
+- [actions/checkout](https://github.com/actions/checkout) — Check out the repository.
+- [actions/upload-artifact](https://github.com/actions/upload-artifact) and [actions/download-artifact](https://github.com/actions/download-artifact) — Transfer tested images and inventories between jobs.
+- [docker/login-action](https://github.com/docker/login-action) — Authenticate image publishing to [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+- [ludeeus/action-shellcheck](https://github.com/ludeeus/action-shellcheck) — Run ShellCheck in CI.
+- [softprops/action-gh-release](https://github.com/softprops/action-gh-release) — Publish GitHub Releases.
 
 ## Dependency Management with Renovate
 
@@ -308,6 +349,8 @@ kubectl get pods --all-namespaces
 helm install my-release bitnami/nginx --namespace default
 ```
 
+The Helm application example uses [Bitnami charts](https://github.com/bitnami/charts).
+
 ## Contributing
 
 To add or update a tool:
@@ -320,6 +363,18 @@ To add or update a tool:
 6. Submit a pull request
 
 Renovate will automatically handle version updates; focus on functionality and compatibility.
+
+## Open Source Acknowledgements
+
+We are deeply thankful to the maintainers, contributors, and communities behind
+all the projects linked above, and to the many open-source dependencies that
+support them. Your time, care, and willingness to share your work make `k8s-init`
+possible and give everyone the opportunity to learn, build, and experiment with
+these great tools.
+
+Thank you for making these projects available in the open-source community.
+If they help you as much as they help us, please consider contributing code,
+documentation, bug reports, or financial support to their communities.
 
 ## License
 
